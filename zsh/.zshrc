@@ -1,7 +1,28 @@
+# OPENSPEC:START
+# OpenSpec shell completions configuration
+fpath=("$HOME/.zsh/completions" $fpath)
+# OPENSPEC:END
+
 # set PATH so it includes user's private ~/.local/bin if it exists
 if [ -d "$HOME/.local/bin" ] ; then
     PATH="$HOME/.local/bin:$PATH"
 fi
+if [ -d "$HOME/.local/opt/podman/bin" ] ; then
+    PATH="$HOME/.local/opt/podman/bin:$PATH"
+fi
+
+# ── History ──────────────────────────────────────────────
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=100000
+SAVEHIST=100000
+setopt EXTENDED_HISTORY       # timestamps + duration
+setopt SHARE_HISTORY          # live share across sessions (implies INC_APPEND)
+setopt HIST_IGNORE_DUPS       # skip consecutive duplicates
+setopt HIST_IGNORE_ALL_DUPS   # drop older duplicate when new added
+setopt HIST_FIND_NO_DUPS      # no dupes when searching
+setopt HIST_IGNORE_SPACE      # commands prefixed with space not saved
+setopt HIST_REDUCE_BLANKS     # trim whitespace
+setopt HIST_VERIFY            # show before exec on !! expansion
 
 # ── Zinit ────────────────────────────────────────────────
 ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
@@ -17,6 +38,8 @@ zinit snippet OMZP::aws
 zinit snippet OMZP::brew
 zinit snippet OMZP::docker
 zinit snippet OMZP::encode64
+zinit snippet OMZL::directories.zsh
+zinit snippet OMZL::git.zsh
 zinit snippet OMZP::git
 zinit snippet OMZP::git-extras
 zinit snippet OMZP::jsontools
@@ -31,6 +54,15 @@ zinit snippet OMZP::yarn
 zinit ice wait lucid atload"_zsh_autosuggest_start"
 zinit light zsh-users/zsh-autosuggestions
 
+# extra completions (blockf lets zinit manage fpath)
+zinit ice wait lucid blockf atpull"zinit creinstall -q ."
+zinit light zsh-users/zsh-completions
+
+# fzf-tab: replaces default completion menu with fzf
+# must load after compinit (zicompinit) and before syntax-highlighting
+zinit ice wait"1" lucid
+zinit light Aloxaf/fzf-tab
+
 # must be last
 zinit ice wait lucid atinit"ZINIT[COMPINIT_OPTS]=-C; zicompinit; zicdreplay"
 zinit light zsh-users/zsh-syntax-highlighting
@@ -38,8 +70,9 @@ zinit light zsh-users/zsh-syntax-highlighting
 # ── Vim mode (sync — must load after turbo plugins) ──────
 function zvm_after_init() {
   source <(fzf --zsh)
-  bindkey -s ^f "herdr-sessionizer\n"
   bindkey -s ^w "csw\n"
+  # atuin: rebind Ctrl+R + Up arrow to SQLite-backed history search
+  eval "$(atuin init zsh)"
 }
 zinit ice depth=1
 zinit light jeffreytse/zsh-vi-mode
@@ -48,6 +81,7 @@ zinit light jeffreytse/zsh-vi-mode
 autoload -Uz compinit
 compinit
 source <(jj util completion zsh)
+
 
 # ── Aliases & Functions ───────────────────────────────────
 gcbj() {
@@ -59,7 +93,7 @@ gcbj() {
 
 alias nx="yarn nx"
 alias v="nvim"
-alias c="claude"
+alias c="claude agents"
 alias cu="cursor"
 alias ca="cursor-agent"
 alias co="code"
@@ -84,7 +118,21 @@ csw() {
   ref=$(echo "$selection" | grep -o 'workspace:[0-9]*')
   [[ -n $ref ]] && cmux select-workspace --workspace "$ref"
 }
+# ── Zellij tab title: show running command ────────────────
+if [[ -n $ZELLIJ ]]; then
+  _zellij_tab_rename() {
+    zellij action rename-tab "${1%% *}" 2>/dev/null
+  }
+  _zellij_tab_reset() {
+    zellij action rename-tab "$(basename $PWD)" 2>/dev/null
+  }
+  add-zsh-hook preexec _zellij_tab_rename
+  add-zsh-hook precmd _zellij_tab_reset
+fi
+
 alias ta="tmux attach"
+alias za="zellij attach"
+alias zs="zellij-sessionizer"
 alias nxr='cd $(git rev-parse --show-toplevel) && yarn nx'
 
 # ── Environment ───────────────────────────────────────────
@@ -119,42 +167,60 @@ _gt_yargs_completions()
 compdef _gt_yargs_completions gt
 ###-end-gt-completions-###
 
-# ── Faire (work) ──────────────────────────────────────────
-# Private env vars (Cypress, ANTHROPIC_API_KEY, etc.) live in ~/.config/.faire
-# Not committed — create locally and source it.
-# Template entries:
-#   export CYPRESS_*=...
-#   export ANTHROPIC_API_KEY=...
+# Private and work-only settings. Not committed: create this file locally.
 [ -s "$HOME/.config/.faire" ] && source "$HOME/.config/.faire"
 
-export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+export JAVA_HOME="$(/usr/libexec/java_home -v 21 2>/dev/null)"
 export PATH="/opt/homebrew/opt/mysql-client/bin:$PATH"
 
-### MANAGED BY RANCHER DESKTOP START (DO NOT EDIT)
-export PATH="$HOME/.rd/bin:$PATH"
-### MANAGED BY RANCHER DESKTOP END (DO NOT EDIT)
 
 # for remote desktop - cursor mode
 export VSCODE_BIN=/Applications/Cursor.app/Contents/Resources/app/bin/cursor
 export EDITOR="nvim"
 
-export SNOWSQL_USER="vaibhav.singh"
-export MY_SNOWFLAKE_USER="vaibhav.singh"
-
 export PYENV_ROOT="$HOME/.pyenv"
 command -v pyenv >/dev/null || export PATH="$PYENV_ROOT/bin:$PATH"
 eval "$(pyenv init -)"
 eval "$(pyenv virtualenv-init -)"
-export DOCKER_HOST=unix://$HOME/.colima/docker.sock
-
-## Faire
-export FAIRE_WEB_SKIP_YARN_INSTALL=1
+alias docker='podman'
 
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
 
-# ── Starship (always last) ────────────────────────────────
+export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH"
+
 eval "$(fnm env --use-on-cd --shell zsh)"
+# ── Starship (always last) ────────────────────────────────
 eval "$(starship init zsh)"
+
+# Mole shell completion
+if output="$(mole completion zsh 2>/dev/null)"; then eval "$output"; fi
+
+# qmd: force node runtime (bun's SQLite lacks sqlite-vec extension support)
+alias qmd='env -u BUN_INSTALL qmd'
+
+# Comma-separated hook IDs to disable
+export ECC_DISABLED_HOOKS="stop:desktop-notify"
+
+
+export CAVEMAN_DEFAULT_MODE=ultra
+
+# Ponytail default mode
+export PONYTAIL_DEFAULT_MODE=ultra
+
+# opencode
+export PATH=$HOME/.opencode/bin:$PATH
+
+
+# Added by LM Studio CLI (lms)
+export PATH="$PATH:$HOME/.lmstudio/bin"
+# End of LM Studio CLI section
+
+# Added by FDT installer
+export PATH="$HOME/.local/bin:$PATH"
+
+# Slack MCP (pre-registered OAuth client) requires the registered redirect port
+export MCP_OAUTH_CALLBACK_PORT=3118
+export AGENT_CLI_CREDENTIAL_STORE=file
 
 # Herdr started with an old token that blocks claude.ai connectors; drop it in every new shell
 unset CLAUDE_CODE_OAUTH_TOKEN
