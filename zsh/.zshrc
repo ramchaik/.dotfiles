@@ -155,3 +155,6 @@ if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)
 # ── Starship (always last) ────────────────────────────────
 eval "$(fnm env --use-on-cd --shell zsh)"
 eval "$(starship init zsh)"
+
+# Herdr started with an old token that blocks claude.ai connectors; drop it in every new shell
+unset CLAUDE_CODE_OAUTH_TOKEN
